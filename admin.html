@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="utf-8"><title>Admin - Cricket Live</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="Admin panel and scoring control room for a live cricket website: ball-by-ball data entry, matches, videos, users and SMS dashboard.">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#14202b;--mut:#5d6b78;--ac:#0a7a4b;--red:#d62839;--bd:#e1e6ea}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1419;--card:#17202a;--tx:#e8eef3;--mut:#93a1ad;--ac:#2fd08a;--red:#ff5a68;--bd:#26323d}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--ac);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:980px;margin:0 auto;padding:14px}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}nav button.on{outline:2px solid var(--ac)}
+input,select,button{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+button.p{background:var(--ac);color:#fff;border:0;cursor:pointer}button.d{background:var(--red);color:#fff;border:0;cursor:pointer}button{cursor:pointer}
+.runs{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:10px 0}.runs button{padding:18px 0;font-size:22px;font-weight:700}
+.tg{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.tg button.on{background:var(--ac);color:#fff}.tg button.w.on{background:var(--red)}
+.f{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.mut{color:var(--mut);font-size:13px}.big{font-size:28px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid var(--bd);text-align:left}.hide{display:none}
+</style></head><body>
+<div id="login" style="max-width:340px;margin:80px auto" class="card"><h2>Admin Login</h2>
+<div class="f"><input id="u" placeholder="Username"><input id="pw" type="password" placeholder="Password"><button class="p" onclick="login()">Login</button></div><p id="le" style="color:var(--red)"></p></div>
+<div id="app" class="hide"><header><b>🏏 Control Room</b><span><span id="me"></span> <button onclick="out()">Logout</button></span></header>
+<main><nav id="nav"></nav><div id="msg" class="mut"></div>
+<section id="t-control"><div class="card"><select id="sel" onchange="draw()"></select><div id="score"></div></div>
+<div class="card"><b>Ball entry</b><div class="tg" id="extras"></div>
+<div class="runs" id="runs"></div>
+<div class="tg"><button class="w" id="wk" onclick="tw()">Wicket</button><button onclick="act('undo')">↶ Undo last ball</button><button onclick="act('endinnings')">End innings</button></div>
+<div class="tg"><span class="mut">Status:</span><button onclick="st('upcoming')">Upcoming</button><button onclick="st('live')">Live</button><button onclick="st('break')">Break</button><button onclick="st('completed')">Completed</button></div></div></section>
+<section id="t-matches" class="hide"><div class="card"><b>Naya match</b><div class="f"><input id="m1" placeholder="Team 1"><input id="m2" placeholder="Team 2"><input id="mv" placeholder="Venue"><input id="mo" type="number" value="20" style="width:80px"><select id="mb"><option value="1">Team 1 pehle batting</option><option value="2">Team 2 pehle batting</option></select><button class="p" onclick="addMatch()">Create</button></div></div><div class="card"><table id="mt"></table></div></section>
+<section id="t-videos" class="hide"><div class="card"><b>Video jodo</b> <span class="mut">(YouTube / .mp4 link)</span><div class="f"><input id="vt" placeholder="Title"><input id="vu" placeholder="https://…" style="flex:1"><label><input type="checkbox" id="vl"> LIVE</label><button class="p" onclick="addVid()">Add</button></div></div><div class="card"><table id="vt2"></table></div></section>
+<section id="t-sms" class="hide"><div class="card"><b>SMS Dashboard</b> <span id="smsmode" class="mut"></span><div class="f"><input id="st" placeholder="Subscribers ko message…" style="flex:1" maxlength="300"><button class="p" onclick="sendSms()">Send</button></div><p class="mut" id="subc"></p><table id="sl"></table></div></section>
+<section id="t-users" class="hide"><div class="card"><b>Admin users</b><div class="f"><input id="nu" placeholder="username"><input id="np" type="password" placeholder="password (8+)"><select id="nr"><option>scorer</option><option>editor</option><option>superadmin</option></select><button class="p" onclick="addUser()">Add</button></div><table id="ut"></table></div></section>
+</main></div>
+<script>
+const $=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=null,extra='',wk=false,tab='control';
+async function api(m,u,b){const r=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(r.status===401&&u!=='/api/login'){location.reload()}if(!r.ok)throw new Error(j.error||r.status);return j}
+const run=async f=>{try{await f();$('msg').textContent='';await load()}catch(e){$('msg').textContent='⚠ '+e.message}};
+async function login(){try{await api('POST','/api/login',{username:$('u').value,password:$('pw').value});init()}catch(e){$('le').textContent=e.message}}
+async function out(){await api('POST','/api/logout');location.reload()}
+async function init(){try{await load();$('login').classList.add('hide');$('app').classList.remove('hide');
+ const tabs=[['control','Control Room'],['matches','Matches','editor'],['videos','Videos','editor'],['sms','SMS','editor'],['users','Users','superadmin']],R={scorer:1,editor:2,superadmin:3};
+ $('nav').innerHTML=tabs.filter(t=>!t[2]||R[S.me.role]>=R[t[2]]).map(t=>`<button id="b-${t[0]}" onclick="go('${t[0]}')">${t[1]}</button>`).join('');go('control');
+ $('runs').innerHTML=[0,1,2,3,4,5,6].map(n=>`<button onclick="ball(${n})">${n}</button>`).join('');
+ $('extras').innerHTML=['wd','nb','b','lb'].map(x=>`<button data-x="${x}" onclick="te('${x}')">${x.toUpperCase()}</button>`).join('');
+ new EventSource('/api/stream').onmessage=()=>load()}catch{}}
+function go(t){tab=t;document.querySelectorAll('section').forEach(s=>s.classList.add('hide'));$('t-'+t).classList.remove('hide');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.id==='b-'+t))}
+async function load(){S=await api('GET','/api/admin/state');$('me').textContent=S.me.username+' ('+S.me.role+')';draw()}
+function te(x){extra=extra===x?'':x;draw()}function tw(){wk=!wk;draw()}
+const cur=()=>S.matches.find(m=>m.id==$('sel').value)||S.matches[0];
+function draw(){const v=$('sel').value;$('sel').innerHTML=S.matches.map(m=>`<option value="${m.id}" ${m.id==v?'selected':''}>${E(m.title)} [${E(m.status)}]</option>`).join('');
+ const m=cur();$('score').innerHTML=m?(()=>{const i=m.innings[m.cur];return`<div class="big">${E(i.team)} ${i.runs}/${i.wickets} <span class="mut">(${i.overs}/${m.overs})</span></div><div class="mut">${m.cur===1?`Target ${m.target}, need ${m.need}`:'1st innings'} • ${E(i.last.join(' '))} ${m.result?'• '+E(m.result):''}</div>`})():'<p class="mut">Match nahi hai</p>';
+ document.querySelectorAll('#extras button').forEach(b=>b.classList.toggle('on',b.dataset.x===extra));$('wk').classList.toggle('on',wk);
+ $('mt').innerHTML='<tr><th>Match</th><th>Status</th><th></th></tr>'+S.matches.map(m=>`<tr><td>${E(m.title)}</td><td>${E(m.status)}</td><td><button class="d" onclick="delM(${m.id})">Delete</button></td></tr>`).join('');
+ $('vt2').innerHTML=S.videos.map(x=>`<tr><td>${x.live?'🔴 ':''}${E(x.title)}</td><td class="mut">${E(x.url)}</td><td><button class="d" onclick="delV(${x.id})">×</button></td></tr>`).join('');
+ $('smsmode').textContent=S.smsLive?'(Twilio connected)':'(dry-run: Twilio keys .env me daalo)';$('subc').textContent=S.subs.length+' subscribers';
+ $('sl').innerHTML='<tr><th>Time</th><th>To</th><th>Message</th><th>Status</th></tr>'+S.smslog.map(l=>`<tr><td>${new Date(l.t).toLocaleTimeString()}</td><td>${E(l.to)}</td><td>${E(l.body)}</td><td>${E(l.st)}</td></tr>`).join('');
+ $('ut').innerHTML=S.users.map(u=>`<tr><td>${E(u.username)}</td><td>${E(u.role)}</td><td><button class="d" onclick="delU(${u.id})">×</button></td></tr>`).join('')}
+const mid=()=>cur()?.id;
+const ball=n=>run(async()=>{await api('POST',`/api/admin/matches/${mid()}/ball`,{runs:n,extra,wicket:wk});extra='';wk=false});
+const act=a=>run(()=>api('POST',`/api/admin/matches/${mid()}/${a}`,{}));
+const st=s=>run(()=>api('POST',`/api/admin/matches/${mid()}/status`,{status:s}));
+const addMatch=()=>run(()=>api('POST','/api/admin/matches',{team1:$('m1').value,team2:$('m2').value,venue:$('mv').value,overs:+$('mo').value,batFirst:+$('mb').value}));
+const delM=id=>confirm('Match delete karein?')&&run(()=>api('DELETE','/api/admin/matches/'+id));
+const addVid=()=>run(()=>api('POST','/api/admin/videos',{title:$('vt').value,url:$('vu').value,live:$('vl').checked}));
+const delV=id=>run(()=>api('DELETE','/api/admin/videos?id='+id));
+const sendSms=()=>run(async()=>{await api('POST','/api/admin/sms',{text:$('st').value});$('st').value=''});
+const addUser=()=>run(()=>api('POST','/api/admin/users',{username:$('nu').value,password:$('np').value,role:$('nr').value}));
+const delU=id=>confirm('User delete karein?')&&run(()=>api('DELETE','/api/admin/users?id='+id));
+init();
+</script></body></html>
